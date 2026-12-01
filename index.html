@@ -1,7 +1,7 @@
 <html lang="it">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no"/>
     <meta name="description" content="Biglietto elettronico attivo - Carnet 10 Biglietti 3 zone"/>
     <title>Ticket Attivo - Carnet 10 Biglietti 3 zone</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet"/>
@@ -9,6 +9,9 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <style>
       html { font-family: 'Inter', sans-serif; background: #268056; }
+      /* No pinch/double-tap zoom and no text selection or long-press callout */
+      html, body { touch-action: manipulation; -webkit-text-size-adjust: 100%; -webkit-touch-callout: none; }
+      *, *::before, *::after { -webkit-user-select: none !important; user-select: none !important; }
       .wavy-divider { position: relative; width: 100%; height: 38px; background: transparent; overflow: hidden; cursor: pointer; outline: none; }
       .wavy-svg { width: 200%; min-width: 800px; height: 38px; display: block; position: absolute; left: 0; top: 0; z-index: 2; pointer-events: none; }
       .wavy-anim { animation: wavy-slide 5s linear infinite; will-change: transform; }
@@ -35,13 +38,23 @@
     <!-- Navbar -->
     <header class="w-full max-w-md mx-auto">
       <nav class="w-full flex items-center px-0 py-2 bg-transparent">
-        <button id="toggle-version" class="text-white text-lg px-2"><i class="fas fa-arrow-left"></i></button>
+        <button id="toggle-version" class="text-white text-2xl w-12 h-12 flex items-center justify-center" aria-label="Torna al menu"><i class="fas fa-arrow-left"></i></button>
         <h1 class="text-white text-lg font-semibold w-full text-center -ml-5">Ticket Attivo</h1>
       </nav>
     </header>
 
+    <!-- Version menu (shown first, pick one of the 4 tickets) -->
+    <main id="section-menu" class="flex-1 w-full flex justify-center">
+      <section class="w-full max-w-md px-4 sm:px-6 mt-1">
+        <div class="rounded-2xl bg-white shadow-lg px-3.5 pt-3 pb-5 border border-[#e7ebee]">
+          <h2 class="text-[#1e3a8a] font-bold text-[1.13rem] leading-snug mb-3">Scegli il biglietto da attivare</h2>
+          <div id="menu-list" class="flex flex-col gap-3"></div>
+        </div>
+      </section>
+    </main>
+
     <!-- Ticket Card -->
-    <main class="flex-1 w-full flex justify-center">
+    <main id="main-ticket" class="flex-1 w-full flex justify-center hidden">
       <section id="section-ticket" class="w-full max-w-md px-4 sm:px-6 mt-1">
 
         <div class="rounded-2xl bg-white shadow-lg px-3.5 pt-3 pb-5 border border-[#e7ebee]">
@@ -141,7 +154,7 @@
           <div class="mt-2 pt-3 text-gray-700 text-[0.98rem]">
             <div class="flex justify-between mb-1">
               <span class="text-xs text-gray-500">Emesso il:</span>
-              <span class="text-xs text-gray-700 font-medium" id="emitted">01/10/2026 - 05:14</span>
+              <span class="text-xs text-gray-700 font-medium" id="emitted">01/11/2026 - 05:14</span>
             </div>
             <div class="flex justify-between items-center">
               <span class="font-medium">Costo</span>
@@ -187,27 +200,57 @@
       let countdownInterval = null;
       let activationTime = null;
 
+      // Month names (Italian) used in the ticket title
+      const MESI = ['Gennaio', 'Febbraio', 'Marzo', 'Aprile', 'Maggio', 'Giugno', 'Luglio', 'Agosto', 'Settembre', 'Ottobre', 'Novembre', 'Dicembre'];
+
+      // Random whole number between min and max, both included
+      function randomInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      // Emesso il: 1st of the current month at a random time between 05:00 and 07:00
+      function updateEmittedTime() {
+        const emittedSpan = document.getElementById('emitted');
+        if (!emittedSpan) return;
+        const now = new Date();
+        const minutesOfDay = randomInt(5 * 60, 7 * 60);
+        const pad = (n) => String(n).padStart(2, '0');
+        const hh = pad(Math.floor(minutesOfDay / 60));
+        const mi = pad(minutesOfDay % 60);
+        emittedSpan.textContent = `01/${pad(now.getMonth() + 1)}/${now.getFullYear()} - ${hh}:${mi}`;
+      }
+
+      // Current month name, from the system date
+      function currentMonthName() {
+        return MESI[new Date().getMonth()];
+      }
+
+      // Ticket title for the current version, with {MESE} replaced by the current month
+      function ticketTitle() {
+        return ticketVersions[currentVersion - 1].title.replace('{MESE}', currentMonthName());
+      }
+
       // Ticket versions data
       const ticketVersions = [
         {
-          title: "Carnet Mensile Novembre 16 viaggi Tratta 4",
+          title: "Carnet Mensile {MESE} 16 viaggi Tratta 4",
           description: "Il titolo dà diritto ad effettuare 16 viaggi di corsa semplice, della durata di 50 minuti ciascuno, per la relazione corrispondente alla tratta acquistata. Può essere utilizzato anche da più persone contemporaneamente, purchè con la medesima origine e destinazione. Va attivato manualmente subito prima di salire sul bus.",
-          remainingMinutes: 12
+          remainingRange: [8, 20]
         },
         {
-          title: "Carnet Mensile Novembre 16 viaggi Tratta 4",
+          title: "Carnet Mensile {MESE} 16 viaggi Tratta 4",
           description: "Il titolo dà diritto ad effettuare 16 viaggi di corsa semplice, della durata di 50 minuti ciascuno, per la relazione corrispondente alla tratta acquistata. Può essere utilizzato anche da più persone contemporaneamente, purchè con la medesima origine e destinazione. Va attivato manualmente subito prima di salire sul bus.",
-          remainingMinutes: 42
+          remainingRange: [50, 59]
         },
         {
-          title: "Carnet Mensile Novembre 16 viaggi Rete Urbana Pavia",
+          title: "Carnet Mensile {MESE} 16 viaggi Rete Urbana Pavia",
           description: "Il titolo dà diritto ad effettuare 16 viaggi di corsa semplice sulla rete urbana. Ogni viaggio vale 60 minuti a partire dalla convalida. Può essere utilizzato anche da più persone contemporaneamente, purchè con la medesima origine e destinazione. Va attivato manualmente subito prima di salire sul bus.",
-          remainingMinutes: 12
+          remainingRange: [8, 20]
         },
         {
-          title: "Carnet Mensile Novembre 16 viaggi Rete Urbana Pavia",
+          title: "Carnet Mensile {MESE} 16 viaggi Rete Urbana Pavia",
           description: "Il titolo dà diritto ad effettuare 16 viaggi di corsa semplice sulla rete urbana. Ogni viaggio vale 60 minuti a partire dalla convalida. Può essere utilizzato anche da più persone contemporaneamente, purchè con la medesima origine e destinazione. Va attivato manualmente subito prima di salire sul bus.",
-          remainingMinutes: 42
+          remainingRange: [50, 59]
         }
       ];
 
@@ -242,6 +285,9 @@
 
       // Update the time display (minutes only)
       function updateRemainingTime() {
+        // Refresh the title too, so it switches month even if the page stays open
+        document.getElementById('ticket-title').textContent = ticketTitle();
+
         const now = new Date();
         const elapsedSeconds = Math.floor((now - activationTime) / 1000);
         const remainingSeconds = Math.max(0, TICKET_DURATION - elapsedSeconds);
@@ -263,7 +309,7 @@
         const versionData = ticketVersions[currentVersion - 1];
         
         // Update ticket title and description
-        document.getElementById('ticket-title').textContent = versionData.title;
+        document.getElementById('ticket-title').textContent = ticketTitle();
         document.getElementById('ticket-description').textContent = versionData.description;
         
         // Update remaining time display
@@ -279,17 +325,46 @@
         document.getElementById('startdate').textContent = `${activationDateStr} - ${activationTimeStr}`;
       }
 
-      // Toggle between versions
-      document.getElementById('toggle-version').addEventListener('click', function() {
-        currentVersion = currentVersion % 4 + 1; // Cycle through 1-4
-        updateActivationTime();
-        startCountdown();
-        updateUI();
-      });
+      // Build the version menu from ticketVersions
+      function buildMenu() {
+        const list = document.getElementById('menu-list');
+        ticketVersions.forEach((version, index) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'bg-[#268056] text-white rounded-lg px-4 py-2.5 shadow-sm text-left font-medium hover:bg-[#1f6a46] transition';
+          btn.textContent = `${version.title.replace('{MESE}', currentMonthName())} - ${version.remainingRange[0]}-${version.remainingRange[1]} min`;
+          btn.addEventListener('click', () => selectVersion(index + 1));
+          list.appendChild(btn);
+        });
+        showMenu();
+      }
+
+      // Show the version menu and hide the ticket
+      function showMenu() {
+        if (countdownInterval) clearInterval(countdownInterval);
+        document.getElementById('section-menu').classList.remove('hidden');
+        document.getElementById('main-ticket').classList.add('hidden');
+      }
+
+      // Activate the chosen version and show its ticket
+      function selectVersion(version) {
+        currentVersion = version;
+
+        // Re-roll the remaining time and the emission time every time a ticket is opened
+        const [minRemaining, maxRemaining] = ticketVersions[currentVersion - 1].remainingRange;
+        ticketVersions[currentVersion - 1].remainingMinutes = randomInt(minRemaining, maxRemaining);
+        updateEmittedTime();
+        document.getElementById('section-menu').classList.add('hidden');
+        document.getElementById('main-ticket').classList.remove('hidden');
+        initTicket();
+      }
+
+      // Back arrow returns to the version menu
+      document.getElementById('toggle-version').addEventListener('click', showMenu);
 
       // Initialize QR code and validation clock
       document.addEventListener('DOMContentLoaded', () => {
-        initTicket();
+        buildMenu();
         
         // QR code setup
         const qrData = Array.from({length: 50}, () => Math.random().toString(36).charAt(2)).join('');
